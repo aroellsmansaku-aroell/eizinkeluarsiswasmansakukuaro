@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Izin Siswa - Kartu Izin & QR Code Scanner</title>
+    <!-- Tailwind CSS (Desain UI) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- QRCode.js (Generate QR Code) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Html5-Qrcode (Scanner Kamera HP Android & Laptop) -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <!-- SheetJS (Excel Import & Export) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- jsPDF & AutoTable (Export PDF) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body class="bg-slate-100 font-sans text-slate-800 min-h-screen flex flex-col">
+
+    <!-- HEADER NAMA SEKOLAH & WAKTU REALTIME -->
+    <header class="bg-indigo-700 text-white py-4 shadow-md sticky top-0 z-50">
+        <div class="container mx-auto px-4 flex flex-col md:flex-row justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/10 p-2 rounded-lg text-2xl">🏫</div>
+                <div>
+                    <!-- Nama Sekolah (Dapat diklik & diedit langsung di layar) -->
+                    <h1 id="school-title" class="text-xl md:text-2xl font-bold tracking-wide outline-none border-b border-transparent hover:border-indigo-300 focus:border-white" contenteditable="true" title="Klik untuk mengubah nama sekolah">
+                        E-IZIN SISWA SMA NEGERI 1 KUARO
+                    </h1>
+                    <p class="text-xs text-indigo-200">Sistem Kartu Izin Keluar & Kembali Siswa Berbasis QR Code</p>
+                </div>
+            </div>
+            
+            <!-- Hari, Tanggal, dan Jam Otomatis Realtime -->
+            <div class="bg-indigo-900/80 px-4 py-2 rounded-xl border border-indigo-400/30 text-center min-w-[200px]">
+                <div id="date-display" class="text-xs font-medium text-indigo-200">Hari, Tanggal Bulan Tahun</div>
+                <div id="clock-display" class="text-xl font-mono font-bold text-white leading-tight">00:00:00</div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-6 flex-grow">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <!-- KOLOM KIRI: SCANNER, MENU CETAK KARTU & INPUT DATA MASTER -->
+            <div class="space-y-6">
+                
+                <!-- 1. SCANNER QR CODE KAMERA LAPTOP & HP ANDROID -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <h2 class="text-md font-bold mb-3 text-indigo-600 flex items-center gap-2">
+                        📷 QR Code Camera Scanner (Laptop & HP)
+                    </h2>
+                    <div id="reader" class="w-full rounded-lg overflow-hidden border bg-slate-50 min-h-[200px]"></div>
+                    
+                    <div class="mt-3">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Alasan Keluar (Isi sebelum scan keluar):</label>
+                        <input type="text" id="scan-alasan" placeholder="Cth: Berobat, Urusan Keluarga, Lomba" class="w-full p-2 text-xs border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <div id="scan-result" class="mt-2 text-center text-xs font-medium text-slate-500">
+                        Arahkan Kartu QR Siswa ke Kamera
+                    </div>
+                </div>
+
+                <!-- 2. MENU CETAK / DOWNLOAD KARTU QR CODE SISWA -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <h2 class="text-md font-bold mb-3 text-indigo-600">🖨️ Menu Cetak & Download Kartu QR Code</h2>
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih Nama Siswa (36 Siswa Kelas 11-D Otomatis Terisi)</label>
+                            <select id="siswa-select" class="w-full p-2 text-xs border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" onchange="previewSiswaCard()">
+                                <option value="">-- Pilih Siswa --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Alasan Keluar (Manual)</label>
+                            <input type="text" id="manual-alasan" placeholder="Cth: Lomba / Urusan Keluarga" class="w-full p-2 text-xs border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="prosesIzinManual('Keluar')" class="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold py-2 rounded-lg transition shadow-sm">
+                                📤 Input Keluar
+                            </button>
+                            <button onclick="prosesIzinManual('Kembali')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2 rounded-lg transition shadow-sm">
+                                📥 Input Kembali
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- PREVIEW KARTU SISWA -->
+                    <div id="card-preview" class="mt-4 p-4 border-2 border-dashed border-indigo-200 rounded-xl text-center hidden bg-indigo-50/40">
+                        <p class="text-[10px] font-bold text-indigo-600 uppercase tracking-wider mb-1" id="card-header-sekolah">E-IZIN SISWA SMA NEGERI 1 KUARO</p>
+                        <h3 class="font-bold text-slate-800 text-base" id="card-nama">Nama Siswa</h3>
+                        <p class="text-xs text-slate-500 mb-2" id="card-nisn-kelas">NISN | Kelas</p>
+                        
+                        <div class="flex justify-center my-2">
+                            <div id="qrcode" class="p-2 bg-white rounded-lg shadow-sm border"></div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row justify-center gap-2 mt-3">
+                            <button onclick="downloadQRImage()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3 py-1.5 rounded-lg shadow transition flex items-center justify-center gap-1">
+                                💾 Download Kartu QR
+                            </button>
+                            <button onclick="printCard()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs px-3 py-1.5 rounded-lg shadow transition flex items-center justify-center gap-1">
+                                🖨️ Cetak Kartu
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. INPUT DATA SISWA (MANUAL & EXCEL IMPORT) -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <h2 class="text-md font-bold mb-3 text-indigo-600">📁 Input & Kelola Data Master Siswa</h2>
+                    
+                    <!-- Input Manual -->
+                    <div class="mb-4 pb-4 border-b border-slate-100">
+                        <p class="text-xs font-bold text-slate-700 mb-2">1. Input Data Nama Siswa Manual:</p>
+                        <div class="space-y-2">
+                            <input type="text" id="input-nisn" placeholder="NISN / ID Siswa" class="w-full p-2 text-xs border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500">
+                            <input type="text" id="input-nama" placeholder="Nama Lengkap Siswa" class="w-full p-2 text-xs border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500">
+                            <input type="text" id="input-kelas" placeholder="Kelas (Cth: 11-D)" class="w-full p-2 text-xs border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button onclick="tambahSiswaManual()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold py-2 rounded-lg transition">
+                                ➕ Tambah ke Data Master
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Import Excel Massal -->
+                    <div>
+                        <p class="text-xs font-bold text-slate-700 mb-2">2. Import Tambahan / Update Excel:</p>
+                        <div class="flex flex-col gap-2">
+                            <button onclick="downloadExcelTemplate()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold py-2 px-3 rounded-lg border text-left flex items-center justify-between transition">
+                                <span>📥 Download Template Data Siswa Excel</span>
+                                <span class="text-emerald-600 font-mono font-bold">.XLSX</span>
+                            </button>
+
+                            <input type="file" id="file-excel" accept=".xlsx, .xls" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer border rounded-lg"/>
+
+                            <button onclick="importExcelData()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 px-4 rounded-lg text-xs transition">
+                                🚀 Import & Simpan Otomatis
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Reset Master Data -->
+                    <div class="mt-4 pt-3 border-t border-slate-100 text-center">
+                        <button onclick="resetMasterData()" class="text-rose-600 hover:text-rose-800 text-xs font-semibold hover:underline">
+                            ⚠️ Reset / Hapus Master Data Siswa
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- KOLOM KANAN: REKAPAN DATA SISA IZIN LENGKAP REALTIME -->
+            <div class="lg:col-span-2 space-y-6">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-800">📋 Rekapan Nama-Nama Siswa Izin</h2>
+                            <p class="text-xs text-slate-500">Daftar siswa yang keluar dan kembali tercatat secara otomatis di layar.</p>
+                        </div>
+                        
+                        <!-- Action Export & Reset -->
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="exportExcelLog()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3 py-2 rounded-lg font-medium flex items-center gap-1 transition shadow-sm">
+                                📊 Export Excel
+                            </button>
+                            <button onclick="exportPDFLog()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs px-3 py-2 rounded-lg font-medium flex items-center gap-1 transition shadow-sm">
+                                📄 Export PDF
+                            </button>
+                            <button onclick="resetLogData()" class="bg-slate-600 hover:bg-slate-700 text-white text-xs px-3 py-2 rounded-lg font-medium transition shadow-sm">
+                                🔄 Reset Log Izin
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TABEL REKAPAN -->
+                    <div class="overflow-x-auto rounded-lg border border-slate-200">
+                        <table class="w-full text-sm text-left border-collapse">
+                            <thead class="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
+                                <tr>
+                                    <th class="p-3">NISN</th>
+                                    <th class="p-3">Nama Siswa</th>
+                                    <th class="p-3">Kelas</th>
+                                    <th class="p-3">Alasan Keluar</th>
+                                    <th class="p-3">Jam Keluar</th>
+                                    <th class="p-3">Jam Kembali</th>
+                                    <th class="p-3 text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="log-table-body" class="divide-y divide-slate-100">
+                                <tr>
+                                    <td colspan="7" class="p-4 text-center text-slate-400 text-xs">Belum ada data rekapan izin siswa.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500">
+        E-Izin Siswa System &copy; Kartu Izin Keluar & Kembali Berbasis QR Code
+    </footer>
+
+    <!-- LOGIKA JAVASCRIPT -->
+    <script>
+        // DATA SISWA OTOMATIS TERIMPOR DARI FILE TEMPLATE_DATA_SISWA (2)_2.XLSX (36 SISWA KELAS 11-D)
+        const defaultDataSiswa = [
+            {"nisn": "93398926", "nama": "ACHMAD ARIL NUR FEBRIANSAH", "kelas": "11-D"},
+            {"nisn": "106804907", "nama": "ACINTYA MSYITHAH RAHMAD", "kelas": "11-D"},
+            {"nisn": "103055184", "nama": "AFIFAH NUR ZAHRA AMALIA", "kelas": "11-D"},
+            {"nisn": "104097255", "nama": "AIRA NUR FADIA", "kelas": "11-D"},
+            {"nisn": "104560802", "nama": "ALIN ELSYA ANGGAENI", "kelas": "11-D"},
+            {"nisn": "101301785", "nama": "ALYA NABILA ANWAR", "kelas": "11-D"},
+            {"nisn": "103755877", "nama": "AMELIA AZZAHRA", "kelas": "11-D"},
+            {"nisn": "104508642", "nama": "ANTANASIUS RAFLIANO PUTRA", "kelas": "11-D"},
+            {"nisn": "97825614", "nama": "ARIQAH NUR ASSYIFA", "kelas": "11-D"},
+            {"nisn": "108887763", "nama": "AVYAN IRSYAD DYANMEHRA", "kelas": "11-D"},
+            {"nisn": "99838546", "nama": "AYU SYIFA LESTARI", "kelas": "11-D"},
+            {"nisn": "97615473", "nama": "DAFA RIZKY ADTYA", "kelas": "11-D"},
+            {"nisn": "92607551", "nama": "ELIZA ADHALITA NOVERA", "kelas": "11-D"},
+            {"nisn": "97241975", "nama": "FEBBY MAULUDDINA", "kelas": "11-D"},
+            {"nisn": "102749071", "nama": "HERNI", "kelas": "11-D"},
+            {"nisn": "107772794", "nama": "JASMINE ADMIRIA PUTRI TELLA", "kelas": "11-D"},
+            {"nisn": "82190874", "nama": "KELVIN ALDIANSYAH", "kelas": "11-D"},
+            {"nisn": "95141217", "nama": "LUSIA FEBRIANA DUA ODANG", "kelas": "11-D"},
+            {"nisn": "101575810", "nama": "MARIA ROSVITA YULIARTI", "kelas": "11-D"},
+            {"nisn": "99458358", "nama": "MUHAMMAD ABDUL KHAIRI", "kelas": "11-D"},
+            {"nisn": "103923947", "nama": "MUHAMMAD GAFAR PRADANA", "kelas": "11-D"},
+            {"nisn": "106497837", "nama": "MUHAMMAD IKHSAN PRATAMA", "kelas": "11-D"},
+            {"nisn": "105046942", "nama": "MUHAMMAD KAMIL AMMAR", "kelas": "11-D"},
+            {"nisn": "91518791", "nama": "MUHAMMAD RIVAI SATRIANI", "kelas": "11-D"},
+            {"nisn": "104278233", "nama": "NADHIF ALIM DHIYAUL HAQ", "kelas": "11-D"},
+            {"nisn": "104078225", "nama": "RAMADANI", "kelas": "11-D"},
+            {"nisn": "109931802", "nama": "RENY WIDYASTUTI", "kelas": "11-D"},
+            {"nisn": "102928707", "nama": "REVI BAGUS DWI PRASETYO", "kelas": "11-D"},
+            {"nisn": "94631426", "nama": "SAKINAH NOVI ABIDAH", "kelas": "11-D"},
+            {"nisn": "108080940", "nama": "SYIFA KHOUFI SUGITA", "kelas": "11-D"},
+            {"nisn": "91347612", "nama": "SYNTA WAHDINI", "kelas": "11-D"},
+            {"nisn": "87290475", "nama": "UDDIN", "kelas": "11-D"},
+            {"nisn": "109573742", "nama": "WILDAN JHETARISTO PUTRATAMA", "kelas": "11-D"},
+            {"nisn": "104746228", "nama": "WINA JUNITA", "kelas": "11-D"},
+            {"nisn": "109771223", "nama": "YOLANI KRISTIN", "kelas": "11-D"},
+            {"nisn": "106634661", "nama": "ZEFANY NADA RAHMADANI", "kelas": "11-D"}
+        ];
+
+        let dataSiswa = [];
+        let logIzin = [];
+        let isProcessingScan = false;
+
+        window.onload = function() {
+            loadAutoSavedData();
+
+            // Simpan perubahan nama sekolah
+            document.getElementById('school-title').addEventListener('input', function() {
+                saveToStorage('school_title_name', this.innerText);
+            });
+
+            updateClockAndDate();
+            setInterval(updateClockAndDate, 1000);
+            initQRScanner();
+        };
+
+        function saveToStorage(key, value) {
+            try {
+                localStorage.setItem(key, typeof value === 'object' ? JSON.stringify(value) : value);
+            } catch (e) {
+                console.error("Storage Error: ", e);
+            }
+        }
+
+        function getFromStorage(key) {
+            try {
+                const data = localStorage.getItem(key);
+                if (!data) return null;
+                return data.startsWith('[') || data.startsWith('{') ? JSON.parse(data) : data;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function loadAutoSavedData() {
+            const savedSchool = getFromStorage('school_title_name');
+            if (savedSchool) {
+                document.getElementById('school-title').innerText = savedSchool;
+            }
+
+            const savedSiswa = getFromStorage('master_siswa_izin');
+            if (savedSiswa && Array.isArray(savedSiswa) && savedSiswa.length > 0) {
+                dataSiswa = savedSiswa;
+            } else {
+                dataSiswa = defaultDataSiswa;
+                saveToStorage('master_siswa_izin', dataSiswa);
+            }
+
+            const savedLog = getFromStorage('log_izin_siswa');
+            if (savedLog && Array.isArray(savedLog)) {
+                logIzin = savedLog;
+            }
+
+            populateSiswaDropdown();
+            renderLogTable();
+        }
+
+        function updateClockAndDate() {
+            const now = new Date();
+            const opsiHari = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            const tanggalFormatted = now.toLocaleDateString('id-ID', opsiHari);
+            const jamFormatted = now.toLocaleTimeString('id-ID');
+
+            document.getElementById('date-display').innerText = tanggalFormatted;
+            document.getElementById('clock-display').innerText = jamFormatted;
+        }
+
+        function getFullTimeStamp() {
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+            const timeStr = now.toLocaleTimeString('id-ID');
+            return `${dateStr}, ${timeStr}`;
+        }
+
+        function tambahSiswaManual() {
+            const nisn = document.getElementById('input-nisn').value.trim();
+            const nama = document.getElementById('input-nama').value.trim();
+            const kelas = document.getElementById('input-kelas').value.trim();
+
+            if (!nisn || !nama || !kelas) {
+                alert('Mohon isi NISN, Nama, dan Kelas siswa!');
+                return;
+            }
+
+            if (dataSiswa.some(s => s.nisn === nisn)) {
+                alert('Siswa dengan NISN ini sudah terdaftar!');
+                return;
+            }
+
+            dataSiswa.push({ nisn, nama, kelas });
+            saveToStorage('master_siswa_izin', dataSiswa);
+            
+            populateSiswaDropdown();
+            document.getElementById('input-nisn').value = '';
+            document.getElementById('input-nama').value = '';
+            document.getElementById('input-kelas').value = '';
+
+            alert(`Siswa ${nama} berhasil ditambahkan dan tersimpan otomatis!`);
+        }
+
+        function downloadExcelTemplate() {
+            const worksheet = XLSX.utils.json_to_sheet(defaultDataSiswa);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Template Siswa");
+            XLSX.writeFile(workbook, "Template_Data_Siswa.xlsx");
+        }
+
+        function importExcelData() {
+            const fileInput = document.getElementById('file-excel');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                alert('Silakan pilih file Excel (.xlsx) terlebih dahulu!');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const sheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[sheetName];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet);
+
+                if (jsonData.length === 0) {
+                    alert('File Excel kosong atau format tidak sesuai.');
+                    return;
+                }
+
+                let importedData = [];
+                jsonData.forEach(item => {
+                    const nisn = item.NISN || item.nisn || '';
+                    const nama = item.Nama || item.nama || '';
+                    const kelas = item.Kelas || item.kelas || '';
+
+                    if (nisn && nama) {
+                        importedData.push({ nisn: String(nisn), nama: String(nama), kelas: String(kelas) });
+                    }
+                });
+
+                if (importedData.length > 0) {
+                    dataSiswa = importedData;
+                    saveToStorage('master_siswa_izin', dataSiswa);
+                    populateSiswaDropdown();
+                    alert(`Berhasil mengimpor ${importedData.length} data siswa & tersimpan otomatis!`);
+                    fileInput.value = '';
+                } else {
+                    alert('Kolom "NISN" dan "Nama" tidak ditemukan dalam file Excel.');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function populateSiswaDropdown() {
+            const select = document.getElementById('siswa-select');
+            select.innerHTML = '<option value="">-- Pilih Siswa --</option>';
+            dataSiswa.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.nisn;
+                opt.innerText = `${s.nisn} - ${s.nama} (${s.kelas})`;
+                select.appendChild(opt);
+            });
+        }
+
+        function resetMasterData() {
+            if (confirm("Apakah Anda yakin ingin MENGHAPUS SELURUH data master siswa?")) {
+                localStorage.removeItem('master_siswa_izin');
+                dataSiswa = [];
+                populateSiswaDropdown();
+                document.getElementById('card-preview').classList.add('hidden');
+                alert("Master data siswa berhasil di-reset.");
+            }
+        }
+
+        function previewSiswaCard() {
+            const nisn = document.getElementById('siswa-select').value;
+            const cardPreview = document.getElementById('card-preview');
+            const qrDiv = document.getElementById('qrcode');
+            const namaSekolah = document.getElementById('school-title').innerText;
+
+            if (!nisn) {
+                cardPreview.classList.add('hidden');
+                return;
+            }
+
+            const siswa = dataSiswa.find(s => s.nisn === nisn);
+            if (siswa) {
+                document.getElementById('card-header-sekolah').innerText = namaSekolah;
+                document.getElementById('card-nama').innerText = siswa.nama;
+                document.getElementById('card-nisn-kelas').innerText = `NISN: ${siswa.nisn} | Kelas: ${siswa.kelas}`;
+                
+                qrDiv.innerHTML = "";
+                new QRCode(qrDiv, {
+                    text: siswa.nisn,
+                    width: 120,
+                    height: 120
+                });
+
+                cardPreview.classList.remove('hidden');
+            }
+        }
+
+        function downloadQRImage() {
+            const qrCanvas = document.querySelector('#qrcode canvas');
+            const nisn = document.getElementById('siswa-select').value;
+            const siswa = dataSiswa.find(s => s.nisn === nisn);
+            const namaSekolah = document.getElementById('school-title').innerText;
+
+            if (!qrCanvas || !siswa) {
+                alert('Gambar QR Code belum tersedia.');
+                return;
+            }
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 280;
+            canvas.height = 280;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#4f46e5';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(namaSekolah.toUpperCase(), canvas.width / 2, 25);
+
+            ctx.fillStyle = '#1e293b';
+            ctx.font = 'bold 14px sans-serif';
+            ctx.fillText(siswa.nama, canvas.width / 2, 45);
+
+            ctx.fillStyle = '#64748b';
+            ctx.font = '11px sans-serif';
+            ctx.fillText(`NISN: ${siswa.nisn} | Kelas: ${siswa.kelas}`, canvas.width / 2, 62);
+
+            ctx.drawImage(qrCanvas, (canvas.width - 120) / 2, 75, 120, 120);
+
+            ctx.fillStyle = '#4f46e5';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.fillText('KARTU IZIN KELUAR & KEMBALI SISWA', canvas.width / 2, 225);
+
+            const link = document.createElement('a');
+            link.download = `Kartu_QR_${siswa.nama.replace(/\s+/g, '_')}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+
+        function printCard() {
+            const cardContent = document.getElementById('card-preview').innerHTML;
+            const printWindow = window.open('', '', 'height=500,width=400');
+            printWindow.document.write('<html><head><title>Cetak Kartu Siswa</title>');
+            printWindow.document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
+            printWindow.document.write('</head><body class="flex justify-center items-center h-screen bg-white">');
+            printWindow.document.write(`<div class="border-2 border-indigo-600 p-6 rounded-xl text-center w-72 shadow-lg">${cardContent}</div>`);
+            printWindow.document.write('</body></html>');
+            printWindow.document.close();
+            setTimeout(() => { printWindow.print(); }, 500);
+        }
+
+        function initQRScanner() {
+            const html5QrcodeScanner = new Html5QrcodeScanner(
+                "reader", 
+                { 
+                    fps: 10, 
+                    qrbox: { width: 200, height: 200 },
+                    aspectRatio: 1.0
+                }
+            );
+            html5QrcodeScanner.render(onScanSuccess);
+        }
+
+        function onScanSuccess(decodedText) {
+            if (isProcessingScan) return;
+            isProcessingScan = true;
+
+            const nisn = decodedText.trim();
+            const alasan = document.getElementById('scan-alasan').value.trim() || 'Izin Keluar';
+            prosesPresensi(nisn, alasan);
+
+            setTimeout(() => { isProcessingScan = false; }, 2500);
+        }
+
+        function prosesIzinManual(jenis) {
+            const nisn = document.getElementById('siswa-select').value;
+            const alasan = document.getElementById('manual-alasan').value.trim() || 'Izin Keluar';
+
+            if (!nisn) {
+                alert('Silakan pilih siswa terlebih dahulu!');
+                return;
+            }
+            prosesPresensi(nisn, alasan, jenis);
+        }
+
+        function prosesPresensi(nisn, alasanInput, paksaJenis = null) {
+            const siswa = dataSiswa.find(s => s.nisn === nisn);
+
+            if (!siswa) {
+                alert(`Siswa dengan NISN (${nisn}) tidak terdaftar!`);
+                return;
+            }
+
+            const timestamp = getFullTimeStamp();
+            let activeLogIndex = logIzin.findIndex(l => l.nisn === nisn && l.status === 'Di Luar');
+
+            if (paksaJenis === 'Keluar' || (activeLogIndex === -1 && !paksaJenis)) {
+                logIzin.unshift({
+                    nisn: siswa.nisn,
+                    nama: siswa.nama,
+                    kelas: siswa.kelas,
+                    alasan: alasanInput,
+                    jamKeluar: timestamp,
+                    jamKembali: '-',
+                    status: 'Di Luar'
+                });
+                alert(`[IZIN KELUAR]\nNama: ${siswa.nama}\nAlasan: ${alasanInput}\nWaktu: ${timestamp}`);
+                document.getElementById('scan-alasan').value = '';
+                document.getElementById('manual-alasan').value = '';
+            } else if (paksaJenis === 'Kembali' || (activeLogIndex !== -1 && !paksaJenis)) {
+                if (activeLogIndex !== -1) {
+                    logIzin[activeLogIndex].jamKembali = timestamp;
+                    logIzin[activeLogIndex].status = 'Selesai';
+                    alert(`[KEMBALI]\nNama: ${siswa.nama}\nWaktu: ${timestamp}`);
+                } else {
+                    alert(`Siswa ${siswa.nama} belum mencatatkan Jam Keluar!`);
+                    return;
+                }
+            }
+
+            saveToStorage('log_izin_siswa', logIzin);
+            renderLogTable();
+        }
+
+        function renderLogTable() {
+            const tbody = document.getElementById('log-table-body');
+            tbody.innerHTML = '';
+
+            if (logIzin.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-400 text-xs">Belum ada data rekapan izin siswa.</td></tr>`;
+                return;
+            }
+
+            logIzin.forEach(log => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition border-b border-slate-100';
+
+                const statusBadge = log.status === 'Di Luar'
+                    ? `<span class="bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-full text-[10px]">Di Luar</span>`
+                    : `<span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full text-[10px]">Selesai</span>`;
+
+                tr.innerHTML = `
+                    <td class="p-3 font-mono text-xs text-slate-600">${log.nisn}</td>
+                    <td class="p-3 font-semibold text-slate-800">${log.nama}</td>
+                    <td class="p-3 text-slate-500 text-xs">${log.kelas}</td>
+                    <td class="p-3 text-slate-600 text-xs">${log.alasan || '-'}</td>
+                    <td class="p-3 text-slate-600 text-xs font-mono">${log.jamKeluar}</td>
+                    <td class="p-3 text-slate-600 text-xs font-mono">${log.jamKembali}</td>
+                    <td class="p-3 text-center">${statusBadge}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function exportExcelLog() {
+            if (logIzin.length === 0) {
+                alert('Tidak ada data rekapan untuk diekspor.');
+                return;
+            }
+            const worksheet = XLSX.utils.json_to_sheet(logIzin);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Rekap Izin");
+            XLSX.writeFile(workbook, `Rekap_Izin_Siswa_${new Date().toISOString().slice(0,10)}.xlsx`);
+        }
+
+        function exportPDFLog() {
+            if (logIzin.length === 0) {
+                alert('Tidak ada data rekapan untuk diekspor.');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const namaSekolah = document.getElementById('school-title').innerText;
+
+            doc.setFontSize(14);
+            doc.text(`Laporan Rekapan Izin Keluar & Kembali Siswa`, 14, 15);
+            doc.setFontSize(10);
+            doc.text(namaSekolah, 14, 21);
+            doc.setFontSize(8);
+            doc.text(`Tanggal Cetak: ${new Date().toLocaleDateString('id-ID')}`, 14, 26);
+
+            const columns = ["NISN", "Nama Siswa", "Kelas", "Alasan Keluar", "Jam Keluar", "Jam Kembali", "Status"];
+            const rows = logIzin.map(l => [l.nisn, l.nama, l.kelas, l.alasan || '-', l.jamKeluar, l.jamKembali, l.status]);
+
+            doc.autoTable({
+                head: [columns],
+                body: rows,
+                startY: 30,
+                styles: { fontSize: 8 },
+                headStyles: { fillColor: [79, 70, 229] }
+            });
+
+            doc.save(`Rekap_Izin_Siswa_${new Date().toISOString().slice(0,10)}.pdf`);
+        }
+
+        function resetLogData() {
+            if (confirm("Apakah Anda yakin ingin MENGOSONGKAN SELURUH rekapan log izin?")) {
+                logIzin = [];
+                localStorage.removeItem('log_izin_siswa');
+                renderLogTable();
+                alert("Data rekapan izin berhasil di-reset.");
+            }
+        }
+    </script>
+</body>
+</html>
